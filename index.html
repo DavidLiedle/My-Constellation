@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Constellation</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; min-height: 100vh;
+    background: #0a0a0f;
+    color: #fff;
+    font-family: 'Courier New', monospace;
+    overflow-x: hidden;
+  }
+  #title {
+    position: fixed; top: 18px; left: 0; right: 0;
+    text-align: center; z-index: 10; pointer-events: none;
+    font-size: 22px; letter-spacing: 12px; text-transform: uppercase;
+    color: rgba(255,255,255,0.12);
+    font-weight: 300;
+  }
+  canvas#stars-bg {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    z-index: 0; pointer-events: none;
+  }
+  #constellation {
+    position: relative; z-index: 1;
+    width: 100%; min-height: 100vh;
+  }
+  svg#vis {
+    display: block; width: 100%;
+  }
+  #tooltip {
+    position: fixed; z-index: 100; pointer-events: none;
+    background: rgba(10,10,20,0.92);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 6px; padding: 10px 14px;
+    max-width: 340px; font-size: 13px;
+    line-height: 1.5; display: none;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  #tooltip .tt-name { font-weight: bold; font-size: 14px; margin-bottom: 4px; }
+  #tooltip .tt-desc { color: rgba(255,255,255,0.65); margin-bottom: 6px; }
+  #tooltip .tt-meta { color: rgba(255,255,255,0.45); font-size: 11px; }
+  #tooltip .tt-meta span { margin-right: 12px; }
+  #footer {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    text-align: center; z-index: 10; pointer-events: none;
+    font-size: 12px; color: rgba(255,255,255,0.18);
+    padding: 10px; letter-spacing: 2px;
+    background: linear-gradient(transparent, rgba(10,10,15,0.8));
+  }
+</style>
+</head>
+<body>
+<div id="title">My Constellation</div>
+<canvas id="stars-bg"></canvas>
+<div id="constellation">
+  <svg id="vis"></svg>
+</div>
+<div id="tooltip">
+  <div class="tt-name"></div>
+  <div class="tt-desc"></div>
+  <div class="tt-meta"></div>
+</div>
+<div id="footer"></div>
+
+<script>
+(function() {
+  // Background stars
+  const bgCanvas = document.getElementById('stars-bg');
+  const bgCtx = bgCanvas.getContext('2d');
+  let bgStars = [];
+
+  function initBgStars() {
+    bgCanvas.width = window.innerWidth;
+    bgCanvas.height = window.innerHeight;
+    bgStars = [];
+    const count = Math.floor((bgCanvas.width * bgCanvas.height) / 2000);
+    for (let i = 0; i < count; i++) {
+      bgStars.push({
+        x: Math.random() * bgCanvas.width,
+        y: Math.random() * bgCanvas.height,
+        r: Math.random() * 1.2 + 0.2,
+        a: Math.random() * 0.5 + 0.1,
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.random() * 0.005 + 0.002
+      });
+    }
+  }
+
+  function drawBgStars(t) {
+    bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+    for (const s of bgStars) {
+      const flicker = 0.6 + 0.4 * Math.sin(t * s.speed + s.phase);
+      bgCtx.globalAlpha = s.a * flicker;
+      bgCtx.fillStyle = '#fff';
+      bgCtx.beginPath();
+      bgCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      bgCtx.fill();
+    }
+    requestAnimationFrame(drawBgStars);
+  }
+
+  initBgStars();
+  requestAnimationFrame(drawBgStars);
+  window.addEventListener('resize', initBgStars);
+
+  // Org cloud colors
+  const orgColors = {
+    'DavidCanHelp':    { fill: '#6a4c93', glow: '#9b72cf' },
+    'DavidLiedle':     { fill: '#1b6b93', glow: '#3ba5d4' },
+    'Tortured-Metaphor': { fill: '#7c3a5e', glow: '#c45a8e' },
+    'devrelopers':     { fill: '#2d6a4f', glow: '#52b788' },
+    'GuildMasterDev':  { fill: '#8b6914', glow: '#d4a636' },
+    'VacTube':         { fill: '#3a5a7c', glow: '#5a9abf' },
+    'Flutterby-App':   { fill: '#1a7a6a', glow: '#3cc4ae' },
+    'cloudstreet-dev': { fill: '#4a4a8a', glow: '#7a7ad4' },
+    'Burnout-Guide':   { fill: '#8a4a2a', glow: '#d4763a' }
+  };
+
+  // Language colors
+  const langColors = {
+    'Rust': '#f57542', 'Go': '#00add8', 'TypeScript': '#3178c6',
+    'Python': '#3fb950', 'Dart': '#00b4ab', 'Ruby': '#e03e3e',
+    'HTML': '#e8a838', 'JavaScript': '#f0db4f', 'Java': '#b07219',
+    'C++': '#6295cb', 'C': '#555555', 'C#': '#68217a',
+    'PHP': '#777bb4', 'Shell': '#89e051', 'Swift': '#fa7343',
+    'Kotlin': '#a97bff', 'Erlang': '#b83998', 'Clojure': '#63b132',
+    'Lua': '#000080', 'Crystal': '#776791', 'Common Lisp': '#3fb68b',
+    'Svelte': '#ff3e00', 'Emacs Lisp': '#c065db', 'Objective-C': '#438eff',
+    'TeX': '#3d6117', 'Smalltalk': '#596706', 'Jinja': '#a52a22',
+    'Slim': '#2b2b2b', 'Twig': '#c1d026', 'Makefile': '#427819',
+    'CSS': '#563d7c'
+  };
+
+  function getLangColor(lang) {
+    return langColors[lang] || '#888888';
+  }
+
+  // Tooltip
+  const tooltip = document.getElementById('tooltip');
+  const ttName = tooltip.querySelector('.tt-name');
+  const ttDesc = tooltip.querySelector('.tt-desc');
+  const ttMeta = tooltip.querySelector('.tt-meta');
+
+  function showTooltip(repo, x, y) {
+    ttName.textContent = repo.name;
+    const desc = repo.description || 'No description';
+    ttDesc.textContent = desc.length > 140 ? desc.slice(0, 137) + '...' : desc;
+    const updated = new Date(repo.updatedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+    ttMeta.innerHTML = `<span>${repo.language || 'Unknown'}</span><span>${repo.stars} ★</span><span>${updated}</span>`;
+    tooltip.style.display = 'block';
+    // Position
+    const pad = 12;
+    let tx = x + pad, ty = y + pad;
+    const rect = tooltip.getBoundingClientRect();
+    if (tx + 350 > window.innerWidth) tx = x - 350 - pad;
+    if (ty + 120 > window.innerHeight) ty = y - 120 - pad;
+    tooltip.style.left = tx + 'px';
+    tooltip.style.top = ty + 'px';
+  }
+
+  function hideTooltip() {
+    tooltip.style.display = 'none';
+  }
+
+  // Load data and render
+  fetch('data/repos.json')
+    .then(r => r.json())
+    .then(render);
+
+  // Seeded random for stable layout across renders
+  function seededRandom(seed) {
+    let s = seed;
+    return function() {
+      s = (s * 16807 + 0) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+  }
+
+  function render(repos) {
+    const rng = seededRandom(42);
+
+    // Group by org
+    const orgMap = {};
+    const orgOrder = [
+      'DavidCanHelp', 'DavidLiedle', 'Tortured-Metaphor', 'devrelopers',
+      'GuildMasterDev', 'VacTube', 'Flutterby-App', 'cloudstreet-dev', 'Burnout-Guide'
+    ];
+    for (const org of orgOrder) orgMap[org] = [];
+    for (const r of repos) {
+      if (!orgMap[r.org]) orgMap[r.org] = [];
+      orgMap[r.org].push(r);
+    }
+
+    // Calculate layout
+    const viewW = window.innerWidth;
+    const cloudY = 100;
+    const repoStartY = 170;
+    const repoSpacingY = 32;
+    const minOrgWidth = 140; // minimum so labels don't overlap
+
+    // Weight orgs by repo count, but with a floor
+    const rawWeights = orgOrder.map(o => Math.max(orgMap[o].length, 3));
+    const totalRawWeight = rawWeights.reduce((a, b) => a + b, 0);
+    const totalMinWidth = orgOrder.length * minOrgWidth;
+    const usableWidth = Math.max(viewW - 60, totalMinWidth);
+
+    // Distribute: give each org at least minOrgWidth, then distribute remaining by weight
+    const remaining = usableWidth - totalMinWidth;
+    const orgWidths = rawWeights.map(w => minOrgWidth + (w / totalRawWeight) * Math.max(remaining, 0));
+
+    // Compute org centers
+    let cx = 30;
+    const orgCenters = [];
+    for (let i = 0; i < orgOrder.length; i++) {
+      const w = orgWidths[i];
+      orgCenters.push({ org: orgOrder[i], x: cx + w / 2, w: w });
+      cx += w;
+    }
+
+    // Calculate max height needed
+    let maxRepoY = 0;
+    const repoPositions = [];
+    for (const oc of orgCenters) {
+      const orgRepos = orgMap[oc.org];
+      const cols = Math.max(1, Math.floor(oc.w / 42));
+      for (let i = 0; i < orgRepos.length; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const spreadX = oc.w * 0.75;
+        const colSpacing = cols > 1 ? spreadX / (cols - 1) : 0;
+        const rx = oc.x - spreadX / 2 + col * colSpacing + (rng() - 0.5) * 12;
+        const ry = repoStartY + row * repoSpacingY + (rng() - 0.5) * 8;
+        const stars = orgRepos[i].stars;
+        const dotR = Math.max(3, Math.min(12, 3 + Math.sqrt(stars) * 1.5));
+        repoPositions.push({
+          repo: orgRepos[i], x: rx, y: ry, r: dotR,
+          orgX: oc.x, orgY: cloudY,
+          color: getLangColor(orgRepos[i].language),
+          orgColor: orgColors[oc.org]
+        });
+        if (ry + dotR > maxRepoY) maxRepoY = ry + dotR;
+      }
+    }
+
+    const svgH = maxRepoY + 80;
+    const svgW = usableWidth + 40;
+    const svg = document.getElementById('vis');
+    svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+    svg.style.height = svgH + 'px';
+
+    // Build SVG content
+    let defs = `<defs>`;
+    // Cloud glow filters per org
+    for (const org of orgOrder) {
+      const c = orgColors[org];
+      defs += `
+        <filter id="glow-${CSS.escape(org)}" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur"/>
+          <feFlood flood-color="${c.glow}" flood-opacity="0.4"/>
+          <feComposite in2="blur" operator="in"/>
+          <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>`;
+    }
+    // Dot glow
+    defs += `
+      <filter id="dot-glow" x="-100%" y="-100%" width="300%" height="300%">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="3"/>
+      </filter>
+    </defs>`;
+
+    let elements = defs;
+
+    // Connecting lines
+    for (const rp of repoPositions) {
+      const gradId = `line-${rp.repo.org}-${rp.repo.name}`.replace(/[^a-zA-Z0-9-]/g, '_');
+      elements += `
+        <line class="repo-line" data-repo="${rp.repo.name}"
+          x1="${rp.orgX}" y1="${rp.orgY + 20}" x2="${rp.x}" y2="${rp.y}"
+          stroke="${rp.orgColor.glow}" stroke-width="0.5" stroke-opacity="0.15"/>`;
+    }
+
+    // Org clouds
+    for (const oc of orgCenters) {
+      const c = orgColors[oc.org];
+      const orgUrl = `https://github.com/${oc.org}`;
+      const cw = Math.min(oc.w * 0.6, 160);
+      elements += `
+        <a href="${orgUrl}" target="_blank" class="org-link">
+          <g class="org-cloud" data-org="${oc.org}">
+            <ellipse cx="${oc.x}" cy="${cloudY}" rx="${cw / 2}" ry="22"
+              fill="${c.fill}" opacity="0.35" filter="url(#glow-${CSS.escape(oc.org)})"/>
+            <ellipse cx="${oc.x}" cy="${cloudY}" rx="${cw / 2 - 5}" ry="16"
+              fill="${c.fill}" opacity="0.2"/>
+            <text x="${oc.x}" y="${cloudY + 5}" text-anchor="middle"
+              fill="${c.glow}" font-size="10" font-family="'Courier New', monospace"
+              letter-spacing="1" opacity="0.8">${oc.org}</text>
+          </g>
+        </a>`;
+    }
+
+    // Repo dots
+    for (let i = 0; i < repoPositions.length; i++) {
+      const rp = repoPositions[i];
+      const r = rp.repo;
+      elements += `
+        <g class="repo-dot" data-index="${i}" style="cursor:pointer">
+          <circle cx="${rp.x}" cy="${rp.y}" r="${rp.r + 4}"
+            fill="${rp.color}" opacity="0.12" filter="url(#dot-glow)"/>
+          <circle cx="${rp.x}" cy="${rp.y}" r="${rp.r}"
+            fill="${rp.color}" opacity="0.7" class="dot-core"/>
+        </g>`;
+    }
+
+    svg.innerHTML = elements;
+
+    // Interaction
+    const dots = svg.querySelectorAll('.repo-dot');
+    const lines = svg.querySelectorAll('.repo-line');
+
+    dots.forEach((dot, i) => {
+      const rp = repoPositions[i];
+
+      dot.addEventListener('mouseenter', (e) => {
+        const core = dot.querySelector('.dot-core');
+        core.setAttribute('opacity', '1');
+        core.setAttribute('r', rp.r + 2);
+        // Brighten connected line
+        lines.forEach(line => {
+          if (line.dataset.repo === rp.repo.name) {
+            line.setAttribute('stroke-opacity', '0.6');
+            line.setAttribute('stroke-width', '1.5');
+          }
+        });
+        showTooltip(rp.repo, e.clientX, e.clientY);
+      });
+
+      dot.addEventListener('mouseleave', () => {
+        const core = dot.querySelector('.dot-core');
+        core.setAttribute('opacity', '0.7');
+        core.setAttribute('r', rp.r);
+        lines.forEach(line => {
+          if (line.dataset.repo === rp.repo.name) {
+            line.setAttribute('stroke-opacity', '0.15');
+            line.setAttribute('stroke-width', '0.5');
+          }
+        });
+        hideTooltip();
+      });
+
+      dot.addEventListener('mousemove', (e) => {
+        showTooltip(rp.repo, e.clientX, e.clientY);
+      });
+
+      dot.addEventListener('click', () => {
+        window.open(rp.repo.html_url, '_blank');
+      });
+    });
+
+    // Subtle idle animation — gentle pulsing
+    let animFrame;
+    function animate(t) {
+      dots.forEach((dot, i) => {
+        const rp = repoPositions[i];
+        const glow = dot.querySelector('circle:first-child');
+        const pulse = 0.08 + 0.06 * Math.sin(t * 0.001 + i * 0.3);
+        glow.setAttribute('opacity', pulse.toFixed(3));
+      });
+      animFrame = requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+
+    // Footer stats
+    const totalStars = repos.reduce((a, r) => a + r.stars, 0);
+    const langs = new Set(repos.map(r => r.language).filter(Boolean));
+    const orgsCount = new Set(repos.map(r => r.org)).size;
+    document.getElementById('footer').textContent =
+      `${repos.length} repos · ${totalStars} stars · ${langs.size} languages · ${orgsCount} orgs`;
+
+    // Resize handler
+    window.addEventListener('resize', () => {
+      cancelAnimationFrame(animFrame);
+      render(repos);
+    });
+  }
+})();
+</script>
+</body>
+</html>
